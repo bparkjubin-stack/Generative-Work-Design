@@ -1,0 +1,148 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Condition {
+  CONTROL          // C1: standard content + standard display
+  SMART_ORDER      // C2: AI-personalized content + standard display
+  GENERIC_GAME     // C3: standard content + gamified display
+  PERSONALIZED     // C4: AI-personalized content + AI-generated experience
+}
+
+enum ExperimentStatus {
+  CONSENT
+  SURVEY
+  GENERATING
+  TASK
+  QUESTIONNAIRE
+  DEBRIEF
+  COMPLETED
+  DROPPED
+}
+
+model Participant {
+  id              String           @id @default(uuid())
+  prolificId      String?          @unique
+  condition       Condition
+  status          ExperimentStatus @default(CONSENT)
+  startedAt       DateTime         @default(now())
+  completedAt     DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  survey          PreferenceSurvey?
+  experienceConfig ExperienceConfig?
+  taskResponses   TaskResponse[]
+  questionnaire   PostQuestionnaire?
+}
+
+model PreferenceSurvey {
+  id              String      @id @default(uuid())
+  participantId   String      @unique
+  participant     Participant @relation(fields: [participantId], references: [id])
+
+  // Motivation preference: "competitive" | "self-improvement"
+  motivationType  String
+  // Goal orientation: "accuracy" | "speed"
+  goalOrientation String
+  // Feedback timing: "instant" | "batch"
+  feedbackTiming  String
+  // Feedback format: "visual" | "numeric"
+  feedbackFormat  String
+  // Experience preference ranking (JSON array, e.g. ["adventure","garden","dashboard"])
+  experienceRanking Json
+  // Rhythm preference: "steady" | "wave"
+  rhythmPreference String
+
+  // AI-generated preference vector summary
+  preferenceVector Json?
+
+  createdAt       DateTime    @default(now())
+}
+
+model ExperienceConfig {
+  id              String      @id @default(uuid())
+  participantId   String      @unique
+  participant     Participant @relation(fields: [participantId], references: [id])
+
+  // Which narrative mode: "adventure" | "garden" | "dashboard"
+  narrativeType   String
+  // Feedback style: "instant" | "batch"
+  feedbackStyle   String
+  // Feedback format: "visual" | "numeric"
+  feedbackFormat  String
+  // Difficulty curve: JSON array of 50 integers (1-3)
+  difficultyCurve Json
+  // Whether to show leaderboard
+  showLeaderboard Boolean     @default(false)
+  // Color theme: "warm" | "cool" | "neutral"
+  colorTheme      String
+  // Full AI-generated config (raw JSON for extensibility)
+  rawConfig       Json?
+
+  createdAt       DateTime    @default(now())
+}
+
+model TaskResponse {
+  id              String      @id @default(uuid())
+  participantId   String
+  participant     Participant @relation(fields: [participantId], references: [id])
+
+  taskIndex       Int         // Position in this participant's sequence (0-49)
+  taskId          String      // Reference to task in task pool
+  difficulty      Int         // 1=easy, 2=medium, 3=hard
+  startedAt       DateTime
+  submittedAt     DateTime
+  durationMs      Int         // Time spent in milliseconds
+
+  // What the participant marked as differences (JSON array of field names)
+  markedDiffs     Json
+  // Correct differences for this task (JSON array of field names)
+  correctDiffs    Json
+  // Scoring
+  precision       Float       // correct marks / total marks
+  recall          Float       // correct marks / total actual diffs
+  isFullyCorrect  Boolean     // all diffs found, no false positives
+
+  // Running state for gamification
+  currentStreak   Int         @default(0)
+  totalScore      Int         @default(0)
+
+  createdAt       DateTime    @default(now())
+
+  @@unique([participantId, taskIndex])
+}
+
+model PostQuestionnaire {
+  id              String      @id @default(uuid())
+  participantId   String      @unique
+  participant     Participant @relation(fields: [participantId], references: [id])
+
+  // IMI - Interest/Enjoyment subscale (7-point, 7 items -> store as JSON array)
+  imiInterest     Json
+  // IMI - Perceived Choice subscale
+  imiChoice       Json
+  // Flow Short Scale (7-point, 10 items)
+  flowScale       Json
+  // Perceived Monotony (7-point, 4 items)
+  monotony        Json
+  // Cognitive Fatigue (7-point, 4 items)
+  fatigue         Json
+
+  // Manipulation checks
+  perceivedPersonalization Int  // 1-7: "The task presentation was tailored to my preferences"
+  perceivedEngagement      Int  // 1-7: "The task presentation made the work more interesting"
+
+  // Behavioral willingness
+  willingnessExtra  Int         // How many extra tasks willing to do (0-20)
+
+  // Open-ended feedback
+  openFeedback      String?
+
+  createdAt         DateTime   @default(now())
+}
